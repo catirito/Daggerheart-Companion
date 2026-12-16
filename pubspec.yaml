@@ -1,0 +1,19 @@
+name: daggerheart_companion
+description: An unofficial, web-first character builder prototype with fictional demonstration data.
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: '>=3.14.3 <4.0.0'
+  flutter: '>=3.50.3'
+dependencies:
+  flutter:
+    sdk: flutter
+  web: 1.1.1
+  material_ui: 1.1.0
+  flutter_localizations:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
