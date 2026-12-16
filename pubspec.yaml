@@ -9,6 +9,7 @@ dependencies:
   flutter:
     sdk: flutter
   web: 1.1.1
+  material_ui: 1.1.0
   flutter_localizations:
     sdk: flutter
 dev_dependencies:
