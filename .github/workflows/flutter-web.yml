@@ -1,0 +1,19 @@
+name: Flutter web checks
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tool/cloud-setup.sh
+      - run: ~/.daggerheart-flutter/bin/flutter analyze
+      - run: ~/.daggerheart-flutter/bin/flutter test
+      - run: ~/.daggerheart-flutter/bin/flutter build web --release --no-web-resources-cdn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: character-workshop-web
+          path: build/web/
+          if-no-files-found: error
