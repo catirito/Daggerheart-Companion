@@ -135,16 +135,33 @@ Future<Uint8List> buildSheetPdf(Draft d) async {
     y -= size + 6;
   }
 
-  void wrapped(String value, int size, {int limit = 73, bool bold = false}) {
+  void wrapped(String value, int size, {bool bold = false}) {
+    // Conservative Helvetica widths keep long user-entered names and unbroken
+    // words within the margins, including a string of entirely wide glyphs.
+    double glyphWidth(String char) {
+      if (' ilIj1.,:;|!\''.contains(char)) return .35 * size;
+      if ('MWmw@%'.contains(char)) return size.toDouble();
+      return .78 * size;
+    }
+
     for (final paragraph in value.split('\n')) {
       var pending = paragraph.trim();
-      while (pending.length > limit) {
-        final space = pending.lastIndexOf(' ', limit);
-        final cut = space > 0 ? space : limit;
+      while (pending.isNotEmpty) {
+        double advance = 0;
+        var end = 0;
+        for (; end < pending.length; end++) {
+          advance += glyphWidth(pending[end]);
+          if (advance > width - 2 * margin) break;
+        }
+        if (end == pending.length) {
+          line(pending, size, bold: bold);
+          break;
+        }
+        final space = pending.lastIndexOf(' ', end);
+        final cut = space > 0 ? space : end;
         line(pending.substring(0, cut), size, bold: bold);
         pending = pending.substring(cut).trimLeft();
       }
-      line(pending, size, bold: bold);
     }
   }
 
@@ -156,7 +173,8 @@ Future<Uint8List> buildSheetPdf(Draft d) async {
     bold: true,
     accent: true,
   );
-  wrapped(d.name.trim(), 28, limit: 34, bold: true);
+  y -= 14;
+  wrapped(d.name.trim(), 28, bold: true);
   line(
     local(
       es,

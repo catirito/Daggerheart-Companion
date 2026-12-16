@@ -15,7 +15,8 @@ Future<void> main(List<String> args) async {
     ..protection = 'felt'
     ..pack = 'journey'
     ..name = 'Ágata (demo)'
-    ..story = List.filled(19, 'Encontró la ruta.').join(' ')
+    ..story = 'Ágata dibujaba mapas para los barqueros del río. Una crecida borró el único sendero a su aldea. Ahora viaja para encontrar una ruta que su gente pueda usar todo el año.'
+    ..connection = 'Nora, la barquera que le enseñó a leer las corrientes.'
     ..firstExperience = 'Río de invierno'
     ..secondExperience = 'Cartas de navegación'
     ..toggleAbility('trailmark')
