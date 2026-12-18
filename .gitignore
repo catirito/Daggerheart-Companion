@@ -123,3 +123,7 @@ app.*.symbols
 !/dev/ci/**/Gemfile.lock
 
 /Manuales/
+
+# Local-only reference material
+/app/local/
+/.sources/
