@@ -1,3 +1,4 @@
+import { steps } from "./steps.mjs";
 const prefix = "dh.v1.";
 const record = (x) => x && typeof x === "object" && !Array.isArray(x);
 function valid(p) {
@@ -32,7 +33,7 @@ export function library(storage, issues) {
       !Number.isInteger(r.version) ||
       !Number.isInteger(r.step) ||
       r.step < 0 ||
-      r.step > 10 ||
+      r.step >= steps.length ||
       !valid(r.sheet) ||
       !valid(r.draft)
     )
@@ -90,4 +91,16 @@ export function library(storage, issues) {
       return all.sort((a, b) => b.updated - a.updated);
     },
   };
+}
+
+// Older ancestry drafts may contain an unconfirmed transformation. Keep that
+// proposal in the draft until its own confirmation, even when resuming an edit.
+export const transformationFields = ["transform", "purpose", "agreed", "skin"];
+export function confirmAncestry(sheet, draft) {
+  const ancestry = { ...draft };
+  for (const key of transformationFields) {
+    if (Object.hasOwn(sheet, key)) ancestry[key] = sheet[key];
+    else delete ancestry[key];
+  }
+  return ancestry;
 }

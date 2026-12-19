@@ -1,3 +1,4 @@
+import { steps, transformations } from "./steps.mjs";
 import { traits } from "./gear.mjs";
 export const first = (p) =>
   p.transform === "Shapeshifter" && p.skin === "Second" ? "" : p.first;
@@ -6,7 +7,7 @@ export const second = (p) =>
 const stances = ["Favored", "Invigorating", "Quick", "Reliable"];
 // [field, label, possible values]. Free-form choices stay with the player and GM.
 export function choices(p) {
-  const fields = Array.from({ length: 11 }, () => []);
+  const fields = Array.from({ length: steps.length }, () => []);
   if (p.job === "Warlock")
     fields[0].push(
       ["patron", "Patron’s name"],
@@ -44,9 +45,16 @@ export function choices(p) {
   if (p.mixed)
     fields[2].push(["lineage", "Lineage identity agreed with your GM"]);
   if (p.transform === "Ghost")
-    fields[2].push(["purpose", "Unfinished business agreed with your GM"]);
+    fields[transformations].push([
+      "purpose",
+      "Unfinished business agreed with your GM",
+    ]);
   if (p.transform === "Shapeshifter")
-    fields[2].push(["skin", "Active ancestry feature", ["First", "Second"]]);
+    fields[transformations].push([
+      "skin",
+      "Active ancestry feature",
+      ["First", "Second"],
+    ]);
   if (first(p) === "Clank") {
     fields[2].push(["maker", "Creator and purpose"]);
     fields[7].push([

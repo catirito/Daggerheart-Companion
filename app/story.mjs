@@ -1,7 +1,24 @@
-import { h, btn, details, field, extra, sign } from "./views.mjs";
+import { cardFeatures, gearEffect, ruleCopy } from "./rule-text.mjs";
+import {
+  classAbilities,
+  h,
+  btn,
+  details,
+  field,
+  extra,
+  sign,
+} from "./views.mjs";
 import { choices, first, second } from "./choices.mjs";
 import { equipmentRows, inventory } from "./equipment.mjs";
-import { steps, pools } from "./rules.mjs";
+import { steps, stepOrder } from "./steps.mjs";
+import { pools } from "./rules.mjs";
+const prompts = (text) =>
+  '<ul class="prompts">' +
+  text
+    .split(/(?<=\?) /)
+    .map((q) => "<li>" + h(q) + "</li>")
+    .join("") +
+  "</ul>";
 const area = (key, label, value) =>
   `<label class="field">${label}<textarea data-key="${key}">${h(value)}</textarea></label>`;
 function gallery(d, r, p, ui) {
@@ -37,9 +54,8 @@ export function story(d, r, p, i, ui) {
   const c = d.classes[p.job];
   if (i === 6)
     return (
-      "<p>Optional · Answer any of these prompts or tell your own story.</p><p>" +
-      h(c.questions[0]) +
-      "</p>" +
+      "<p>Optional · Answer any of these prompts or tell your own story.</p>" +
+      prompts(c.questions[0]) +
       area("background", "Background", p.background) +
       area("description", "Appearance and description", p.description) +
       field("pronouns", "Pronouns", p.pronouns)
@@ -70,9 +86,8 @@ export function story(d, r, p, i, ui) {
   if (i === 8) return gallery(d, r, p, ui);
   if (i === 9)
     return (
-      "<p>Optional · Ask another player about your relationship.</p><p>" +
-      h(c.questions[1]) +
-      "</p>" +
+      "<p>Optional · Ask another player about your relationship.</p>" +
+      prompts(c.questions[1]) +
       p.links
         .map(
           (x, j) =>
@@ -101,21 +116,31 @@ export function sections(d, r, p, editable, changed = -1) {
       ? h(p.job) +
         " · " +
         c.domains.join(" & ") +
-        details("Class abilities", h(c.text)) +
+        classAbilities(c.text) +
         (p.job === "Warlock" ? "<p>3 Favor · Patron Die d6</p>" : "")
       : "",
-    sub ? h(p.sub) + details("Foundation", h(sub.text)) : "",
-    ancestry +
-      "<p>" +
-      [d.ancestry[first(p)]?.features[0], d.ancestry[second(p)]?.features[1]]
-        .filter(Boolean)
-        .map(h)
-        .join("<br>") +
-      "</p>" +
-      (p.transform
-        ? details(p.transform, h(d.transform[p.transform]?.text))
-        : ""),
-    com ? details(p.community, h(com.text)) : "",
+    sub ? h(p.sub) + details("Foundation", cardFeatures(sub.text)) : "",
+    !p.first
+      ? ""
+      : ancestry +
+        details(
+          "Ancestry features",
+          ruleCopy(
+            [
+              d.ancestry[first(p)]?.features[0],
+              d.ancestry[second(p)]?.features[1],
+            ]
+              .filter(Boolean)
+              .join(" "),
+          ),
+        ),
+    com
+      ? h(p.community) +
+        details(
+          "Community ability",
+          ruleCopy(com.text.replace(/^COMMUNITY \S+ /, "")),
+        )
+      : "",
     p.traits
       ? Object.entries(s.t)
           .map(([k, v]) => k + " " + sign(v))
@@ -133,7 +158,9 @@ export function sections(d, r, p, editable, changed = -1) {
           .join("") +
         p.gear
           .map((n, j) =>
-            pools[j][n]?.effect ? details(n, h(pools[j][n].effect)) : "",
+            pools[j][n]?.effect
+              ? details(n, gearEffect(pools[j][n].effect))
+              : "",
           )
           .join("") +
         "<h3>Inventory</h3>" +
@@ -143,7 +170,9 @@ export function sections(d, r, p, editable, changed = -1) {
       .filter(Boolean)
       .map(h)
       .join("<br>"),
-    (p.exp || []).map((x, j) => h(x) + " +" + experience(p, j)).join("<br>"),
+    (p.exp || [])
+      .map((x, j) => h(x) + " <strong>+" + experience(p, j) + "</strong>")
+      .join("<br>"),
     [...(p.cards || []), p.extra]
       .filter(Boolean)
       .map((n) =>
@@ -151,12 +180,21 @@ export function sections(d, r, p, editable, changed = -1) {
       )
       .join(""),
     (p.links || []).map((x) => h(x.other) + " · " + h(x.relation)).join("<br>"),
+    null, // Review has no summary row of its own.
+    p.transform
+      ? h(p.transform) +
+        details(
+          "Transformation rules",
+          cardFeatures(d.transform[p.transform]?.text || ""),
+        )
+      : "",
   ];
   const issues = r.issues(p);
-  return lines
-    .map(
-      (line, i) =>
-        `<article class="summary"><div class="row"><h3>${steps[i]}</h3><small>${issues[i] ? "Pending" : changed === i ? "✓ Updated" : line ? "✓ Done" : "Optional"}</small>${editable ? btn("edit", "Edit", i, 'aria-label="Edit ' + steps[i] + '"') : ""}</div>${line}${list[i].map(([key, title]) => (p[key] ? "<p>" + h(title) + " · " + h(p[key]) + "</p>" : "")).join("")}${issues[i] && (editable || line) ? '<p class="warn">' + h(issues[i]) + "</p>" : ""}</article>`,
-    )
+  return stepOrder
+    .filter((i) => i !== 10)
+    .map((i) => {
+      const line = lines[i];
+      return `<article class="summary"><div class="row"><h3>${steps[i]}</h3><small>${issues[i] ? "Pending" : changed === i ? "✓ Updated" : line ? "✓ Done" : "Optional"}</small>${editable ? btn("edit", "Edit", i, 'aria-label="Edit ' + steps[i] + '"') : ""}</div>${line}${list[i].map(([key, title]) => (p[key] ? "<p>" + h(title) + " · " + h(p[key]) + "</p>" : "")).join("")}${issues[i] && (editable || line) ? '<p class="warn">' + h(issues[i]) + "</p>" : ""}</article>`;
+    })
     .join("");
 }

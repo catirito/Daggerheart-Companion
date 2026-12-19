@@ -77,7 +77,7 @@ test("lineage, transformation and class features change the sheet", () => {
   assert.equal(stats(mixed).hp, 6);
   assert.equal(stats(mixed).ev, 12);
   assert.ok(issues({ ...mixed, second: "Giant" })[2]);
-  assert.ok(issues({ ...mixed, transform: "Ghost" })[2]);
+  assert.ok(issues({ ...mixed, transform: "Ghost" })[11]);
   assert.equal(
     stats({ ...mixed, transform: "Shapeshifter", skin: "Second" }).hp,
     5,
@@ -196,4 +196,35 @@ test("Beastbound requires physical or magic companion damage", () => {
   assert.ok(issues(p)[1]);
   for (const petDamage of ["Physical", "Magic"])
     assert.equal(issues({ ...p, petDamage })[1], undefined);
+});
+test("empty ancestry has the same pending state as every other unvisited step", () => {
+  const html = sections(d, rules(d), {}, false);
+  assert.ok(!html.includes("Choose your ancestry."));
+  assert.ok(!html.includes("<p></p>"));
+});
+test("the sidebar keeps ancestry features in a disclosure below the selected lineage", () => {
+  const html = sections(d, rules(d), bard, false);
+  assert.match(html, /Elf<details><summary>Ancestry features<\/summary>/);
+  assert.match(html, /Quick Reactions/);
+});
+test("transformation requirements belong to their own optional step", () => {
+  const ghost = { ...bard, transform: "Ghost", agreed: "Ghost" };
+  assert.equal(issues(ghost)[2], undefined);
+  assert.match(issues(ghost)[11], /Unfinished business/);
+  assert.deepEqual(issues({ ...ghost, purpose: "Find my sister" }), {});
+  assert.match(issues({ ...ghost, transform: "Werewolf" })[11], /permission/);
+  assert.match(
+    issues({ ...bard, transform: "Shapeshifter", agreed: "Shapeshifter" })[11],
+    /Active ancestry/,
+  );
+  assert.equal(
+    stats({ ...bard, transform: "Demigod", agreed: "Demigod" }).damage,
+    "1d8+3",
+  );
+  assert.equal(stats(bard).damage, "1d8+2");
+  const html = sections(d, rules(d), bard, true);
+  assert.ok(
+    html.indexOf("Ancestry") < html.indexOf("Transformations") &&
+      html.indexOf("Transformations") < html.indexOf("Community"),
+  );
 });

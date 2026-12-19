@@ -1,18 +1,6 @@
 import { choices, first, second } from "./choices.mjs";
 import { weapons, secondary, armor, traits } from "./gear.mjs";
-export const steps = [
-  "Class",
-  "Subclass",
-  "Ancestry",
-  "Community",
-  "Traits",
-  "Equipment",
-  "Background",
-  "Experiences",
-  "Domain cards",
-  "Connections",
-  "Review",
-];
+import { transformations } from "./steps.mjs";
 export const pools = [weapons, secondary, armor];
 export const text = (v) => typeof v === "string" && v.trim().length > 0;
 const owns = (o, k) => typeof k === "string" && Object.hasOwn(o, k);
@@ -176,7 +164,8 @@ export function rules(d) {
       p.transform &&
       (!owns(d.transform, p.transform) || p.agreed !== p.transform)
     )
-      e[2] = "Confirm permission from your GM or remove the transformation.";
+      e[transformations] =
+        "Confirm permission from your GM or remove the transformation.";
     if (!owns(d.community, p.community)) e[3] = "Choose a community.";
     if (!validTraits(p.traits)) e[4] = "Assign the six starting modifiers.";
     const [w, s, a] = Array.isArray(p.gear) ? p.gear : [];

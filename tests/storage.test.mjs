@@ -44,3 +44,58 @@ test("a late step without its required fields cannot break the collection", () =
   const raw = { ...lib.create(), step: 7, version: 2 };
   assert.throws(() => lib.read(raw.id));
 });
+test("old step IDs and transformation drafts resume without rewriting previous records", async () => {
+  const { steps, stepOrder } = await import("../app/steps.mjs");
+  const old = [
+    "Class",
+    "Subclass",
+    "Ancestry",
+    "Community",
+    "Traits",
+    "Equipment",
+    "Background",
+    "Experiences",
+    "Domain cards",
+    "Connections",
+    "Review",
+  ];
+  const lib = library({ getItem: () => JSON.stringify(raw) }, () => ({}));
+  const data = {
+    job: "Bard",
+    traits: [],
+    gear: [],
+    exp: [],
+    cards: [],
+    links: [],
+    transform: "Ghost",
+    purpose: "Find my sister",
+  };
+  const raw = {
+    ...lib.create(),
+    version: 1,
+    draft: data,
+    sheet: { job: "Bard" },
+  };
+  for (const [step, label] of [...old, "Transformations"].entries()) {
+    raw.step = step;
+    const resumed = lib.read(raw.id);
+    assert.equal(steps[resumed.step], label);
+    assert.deepEqual(resumed.draft, data);
+  }
+  assert.deepEqual(
+    stepOrder.map((i) => steps[i]),
+    [...old.slice(0, 3), "Transformations", ...old.slice(3)],
+  );
+});
+test("a legacy ancestry draft does not apply its pending transformation early", async () => {
+  const { confirmAncestry } = await import("../app/storage.mjs");
+  const draft = {
+    first: "Elf",
+    second: "Elf",
+    transform: "Ghost",
+    purpose: "Explore",
+  };
+  const confirmed = confirmAncestry({}, draft);
+  assert.deepEqual(confirmed, { first: "Elf", second: "Elf" });
+  assert.equal(draft.purpose, "Explore");
+});

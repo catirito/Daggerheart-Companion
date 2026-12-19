@@ -1,13 +1,17 @@
+import { traitView, exchange } from "./traits.mjs";
+import { domainText } from "./rule-text.mjs";
 import { story, sections } from "./story.mjs";
 import { equipment } from "./equipment.mjs";
 import { handsFree } from "./rules.mjs";
-import { rules, steps } from "./rules.mjs";
-import { library } from "./storage.mjs";
+import { steps, stepOrder, transformations } from "./steps.mjs";
+import { rules } from "./rules.mjs";
+import { library, confirmAncestry, transformationFields } from "./storage.mjs";
 import {
   h,
   btn,
   badges,
   originView,
+  transformationView,
   field,
   sign,
 } from "./views.mjs";
@@ -21,7 +25,6 @@ let changed = -1,
   r,
   lib,
   current,
-  swap = -1,
   notice = "",
   home = false;
 const titles = [
@@ -36,6 +39,7 @@ const titles = [
   "Choose your domain cards",
   "Make connections",
   "Review your character",
+  "Transformations",
 ];
 function save() {
   try {
@@ -87,12 +91,11 @@ function openModal(html) {
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
-function start(i) {
+function start(i, proposal = current.sheet) {
   ui = { group: 0, filters: {} };
   if (i !== 10 || current.editing) current.finished = false;
   current.step = i;
-  const p = (current.draft = structuredClone(current.sheet));
-  swap = -1;
+  const p = (current.draft = structuredClone(proposal));
   if (i === 0) p.job ||= Object.keys(d.classes)[0];
   if (i === 2 && !p.first && !p.mixed)
     p.first = p.second = Object.keys(d.ancestry)[0];
@@ -113,19 +116,34 @@ function render(animate = false) {
   $("[data-action=sheet]").hidden = false;
   home = false;
   const { step: i, sheet: s, draft: p } = current;
+  // Older drafts can resume before their first subclass preview.
+  if (i === 1 && !d.classes[p.job].sub.includes(p.sub))
+    p.sub = d.classes[p.job].sub[0];
   const finished = current.finished && i === 10 && !current.editing;
   const review = i === 10;
   const final = review ? Object.keys(r.issues(p)).length === 0 : false;
-  const body = review
-    ? (finished ? "" : field("name", "Character name · required", p.name)) +
-      sheet(s) +
-      sections(d, r, s, true, changed)
-    : i < 5
-      ? originView(d, p, i, swap)
-      : i === 5
-        ? equipment(d, r, p, s, ui)
-        : story(d, r, p, i, ui);
-  main.innerHTML = `<div class="row step">${i ? btn("back", "← Back") : "<small>Level 1</small>"}<progress max="11" value="${i + 1}"></progress><small>${i + 1} / 11 · ${steps[i]}</small></div><div class="layout${animate ? " entering" : ""}"><section><h1>${finished ? h(p.name) : titles[i]}</h1>${body}<div class="actions"><p role="status" id="notice">${h(notice)}</p>${finished ? btn("rename", "Edit name", "", 'class="primary"') : btn("next", review ? "Create Character" : i <= 5 || i === 8 ? "Confirm " + steps[i].toLowerCase() + " →" : "Continue →", "", 'class="primary"' + ((review && !final) || (i === 8 && r.issues(p)[8]) ? " disabled" : ""))}</div></section><aside>${sheet(s)}${review ? btn("home", "Your characters") : sections(d, r, s, false, changed)}</aside></div>`;
+  const position = stepOrder.indexOf(i) + 1;
+  const transformAction = p.transform
+    ? "Confirm transformation →"
+    : s.transform
+      ? "Confirm removal →"
+      : "Skip transformations →";
+  if (i === 5) ui.previewOpen = $(".equipment-preview")?.open ?? false;
+  const body =
+    i === transformations
+      ? transformationView(d, p, i)
+      : review
+        ? (finished ? "" : field("name", "Character name · required", p.name)) +
+          sheet(s) +
+          sections(d, r, s, true, changed)
+        : i < 5
+          ? i === 4
+            ? traitView(d, r, p, ui)
+            : originView(d, p, i)
+          : i === 5
+            ? equipment(d, r, p, s, ui)
+            : story(d, r, p, i, ui);
+  main.innerHTML = `<div class="row step">${i ? btn("back", "← Back") : "<small>Level 1</small>"}<progress max="${stepOrder.length}" value="${position}"></progress><small>${position} / ${stepOrder.length} · ${steps[i]}</small></div><div class="layout${animate ? " entering" : ""}"><section><h1>${finished ? h(p.name) : titles[i]}</h1>${body}<div class="actions"><p role="status" id="notice">${h(notice)}</p>${finished ? btn("rename", "Edit name", "", 'class="primary"') : btn("next", i === transformations ? transformAction : review ? "Create Character" : i <= 5 || i === 8 ? "Confirm " + steps[i].toLowerCase() + " →" : "Continue →", "", 'class="primary"' + ((i === 4 && (ui.trait != null || r.issues(p)[4])) || (review && !final) || (i === 8 && r.issues(p)[8]) ? " disabled" : ""))}</div></section><aside>${sheet(s)}${review ? btn("home", "Your characters") : sections(d, r, s, false, changed)}</aside></div>`;
   const active = $(".rail [aria-pressed=true]");
   if (active) {
     let rail = active.parentNode;
@@ -140,6 +158,7 @@ function preview(n) {
     if (n === current.sheet.job) p.sub = current.sheet.sub;
     else delete p.sub;
   }
+  if (current.step === 1) p.sub = n;
   if (current.step === 2) {
     p.mixed = n === "Mixed Ancestry";
     if (!p.mixed) p.first = p.second = n;
@@ -153,6 +172,7 @@ function preview(n) {
 function advance() {
   const i = current.step,
     p = current.draft;
+  if (i === 4 && ui.trait != null) return;
   const issue = r.issues(p)[i];
   if (issue) {
     $("#notice").textContent = issue;
@@ -165,6 +185,13 @@ function advance() {
     notice =
       "Class changed. Choose a new subclass. Incompatible abilities, gear and cards no longer apply.";
   changed = i;
+  if (
+    i === 2 &&
+    transformationFields.some((key) => current.sheet[key] !== clean[key])
+  ) {
+    current.sheet = confirmAncestry(current.sheet, clean);
+    return start(transformations, clean);
+  }
   current.sheet = clean;
   if (i === 10) {
     if (Object.keys(r.issues(clean)).length) return;
@@ -181,7 +208,9 @@ function advance() {
   }
   const jump = current.reviewReturn;
   current.reviewReturn = false;
-  start(jump && !(i === 0 && !clean.sub) ? 10 : i + 1);
+  start(
+    jump && !(i === 0 && !clean.sub) ? 10 : stepOrder[stepOrder.indexOf(i) + 1],
+  );
 }
 document.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-action]");
@@ -212,7 +241,6 @@ document.addEventListener("click", (event) => {
       return;
     }
     ui = { group: 0, filters: {} };
-    swap = -1;
     render();
     scrollTo(0, 0);
     return;
@@ -234,9 +262,8 @@ document.addEventListener("click", (event) => {
         c.img +
         '" alt="' +
         h(v) +
-        '"><p>' +
-        h(c.text) +
-        "</p>",
+        '">' +
+        domainText(v, c),
     );
   }
   if (a === "rename") {
@@ -248,6 +275,12 @@ document.addEventListener("click", (event) => {
     current.reviewReturn = true;
     return start(Number(v));
   }
+  if (a === "clearTransformation") {
+    delete p.transform;
+    delete p.agreed;
+    delete p.purpose;
+    delete p.skin;
+  }
   if (a === "filter") ui.domain = v;
   if (a === "remove") p.cards = p.cards.filter((x) => x !== v);
   if (a === "link") p.links.push({ other: "", relation: "" });
@@ -256,7 +289,7 @@ document.addEventListener("click", (event) => {
   if (a === "next") return advance();
   if (a === "back") {
     current.reviewReturn = false;
-    return start(i - 1);
+    return start(stepOrder[stepOrder.indexOf(i) - 1]);
   }
   if (a === "peek") return preview(v);
   if (a === "left" || a === "right") {
@@ -267,13 +300,44 @@ document.addEventListener("click", (event) => {
         .value,
     );
   }
-  if (a === "swap") {
-    const n = Number(v);
-    if (swap < 0) swap = n;
-    else {
-      [p.traits[n], p.traits[swap]] = [p.traits[swap], p.traits[n]];
-      swap = -1;
+  if (
+    i === 4 &&
+    ["trait", "cancelTrait", "take", "undoTrait", "restore"].includes(a)
+  ) {
+    const index = Number(v);
+    const previous = ui.trait;
+    ui.history ??= [];
+    if (a === "trait" || a === "cancelTrait") {
+      ui.trait = a === "trait" && index !== previous ? index : null;
+    } else {
+      ui.before = null;
+      if (a === "undoTrait") {
+        if (!ui.history.length) return;
+        p.traits = ui.history.pop();
+        notice = "Last change undone";
+      } else {
+        if (!r.issues(p)[4]) ui.history.push(p.traits);
+        if (a === "take") {
+          ui.before = p.traits;
+          p.traits = exchange(p.traits, previous, index);
+          notice = "Swapped " + traits[previous] + " and " + traits[index];
+        } else {
+          p.traits = [...d.classes[p.job].traits];
+          notice = "Suggestion restored";
+        }
+      }
+      ui.trait = null;
+      save();
     }
+    render();
+    const row = $(
+      '[data-action=trait][data-value="' + (ui.trait ?? previous ?? 0) + '"]',
+    );
+    row.focus({ preventScroll: true });
+    if (ui.trait != null || a === "cancelTrait" || a === "trait")
+      row.parentElement.scrollIntoView({ block: "nearest" });
+    else $(".traits").firstElementChild.scrollIntoView({ block: "nearest" });
+    return;
   }
   if (a === "group") {
     ui.group = Number(v);
@@ -283,12 +347,22 @@ document.addEventListener("click", (event) => {
   if (a === "restore" && i === 5) {
     p.gear = [...d.classes[p.job].gear];
     p.strike = "Instinct";
-  } else if (a === "restore") {
-    p.traits = [...d.classes[p.job].traits];
-    swap = -1;
   }
   save();
   render();
+});
+document.addEventListener("keydown", (event) => {
+  if (
+    event.target.closest(".subclass-rail, .subclass-rail + .hero") &&
+    ["ArrowLeft", "ArrowRight"].includes(event.key)
+  ) {
+    event.preventDefault();
+    $(
+      event.key === "ArrowLeft" ? "[data-action=left]" : "[data-action=right]",
+    ).click();
+  }
+  if (event.key === "Escape" && !dialog.open)
+    $("[data-action=cancelTrait]")?.click();
 });
 document.addEventListener("input", (event) => {
   const el = event.target,
@@ -336,7 +410,12 @@ document.addEventListener("input", (event) => {
     p.gear[ui.group] = el.value;
     if (!handsFree(p)) p.gear[1] = "";
   } else p[key] = el.type === "checkbox" && !el.checked ? "" : el.value;
-  if (key === "transform") delete p.agreed;
+  if (key === "transform") {
+    delete p.agreed;
+    delete p.purpose;
+    delete p.skin;
+    notice = "";
+  }
   save();
   if (el.tagName === "SELECT" || el.type === "radio") {
     const opened = [...document.querySelectorAll("main details")].map(

@@ -1,3 +1,4 @@
+import { gearEffect, mark } from "./rule-text.mjs";
 import { pools, handsFree, strike } from "./rules.mjs";
 import { h, btn, details, choice, sign, extra } from "./views.mjs";
 import { weapons, secondary } from "./gear.mjs";
@@ -53,8 +54,76 @@ export function equipmentRows(r, p) {
   };
   return rows;
 }
+const groups = [
+  [
+    "Primary weapon",
+    ["Primary", "Attack trait", "Range", "Damage"],
+    "M4 20 9 15 M5 11 13 19 M8 14 17 3 21 3 21 7 11 16 M3 18 6 21",
+  ],
+  [
+    "Secondary weapon",
+    ["Secondary", "Secondary trait", "Secondary range", "Secondary damage"],
+    "M4 4 12 7 10 10 18 18 M4 4 7 12 10 10 M13 19 19 13 M16 16 21 21",
+  ],
+  [
+    "Defense",
+    ["Armor", "Evasion", "Armor score", "Major", "Severe"],
+    "M12 2 21 6 20 13Q18 19 12 22Q6 19 4 13L3 6Z M12 6V18 M7 10H17",
+  ],
+];
+function previewGroup([title, keys, path], i, old, now) {
+  const slot = keys[0];
+  const before = pools[i][old[slot]]?.effect;
+  const after = pools[i][now[slot]]?.effect;
+  const effect = (label, text, removed = false) =>
+    `<div class="equipment-effect${removed ? " removed" : ""}"><small>` +
+    label +
+    "</small>" +
+    gearEffect(text) +
+    "</div>";
+  const removed =
+    before && before !== after
+      ? effect("Removed on confirmation", before, true)
+      : "";
+  const active = after
+    ? effect(before === after ? "Retained effect" : "Proposed effect", after)
+    : "";
+  const rows = keys
+    .map((k) => {
+      const label =
+        k === slot
+          ? i === 2
+            ? "Armor"
+            : "Weapon"
+          : k.replace("Secondary ", "").replace(/^./, (c) => c.toUpperCase());
+      return `<tr><th scope="row">${label}</th><td>${h(old[k])}</td><td class="${old[k] !== now[k] ? "change" : ""}">${h(now[k])}</td></tr>`;
+    })
+    .join("");
+  return `<div class="equipment-group">
+ <table><caption><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>${title}</caption>
+ <thead><tr><th scope="col">Stat</th><th scope="col">Current</th><th scope="col">Proposed</th></tr></thead>
+ <tbody>${rows}</tbody></table>${removed}${active}</div>`;
+}
+function equipmentPreview(old, now, open) {
+  const names = [now.Primary, now.Secondary, now.Armor].filter(
+    (n) => n !== "—",
+  );
+  const metrics = [
+    ["Evasion", now.Evasion],
+    ["Armor score", now["Armor score"]],
+    ["Major / Severe", now.Major + " / " + now.Severe],
+  ];
+  return `<details class="equipment-preview" ${open ? "open" : ""}>
+ <summary><span class="preview-heading">Equipment preview</span>
+ <span class="preview-items">${names.map(h).join(" · ") || "No equipment selected"}</span>
+ <span class="preview-stats">${metrics.map(([k, v]) => `<span>${k}<b>${h(v)}</b></span>`).join("")}</span></summary>
+ <div><p>Current values are on your sheet. Confirm equipment to apply the proposed values.</p>
+ ${groups.map((group, i) => previewGroup(group, i, old, now)).join("")}</div></details>`;
+}
+
 export function equipment(d, r, p, s, ui) {
   const { group: g, filters: f } = ui;
+  const onlyCompatible = f.only ?? true;
   const old = equipmentRows(r, s),
     now = equipmentRows(r, p);
   const c = d.classes[p.job],
@@ -86,7 +155,7 @@ export function equipment(d, r, p, s, ui) {
   const result = names.filter(
     (n) =>
       n.toLowerCase().includes((f.q || "").trim().toLowerCase()) &&
-      (!f.only || !r.reason(p, g, n)) &&
+      (!onlyCompatible || !r.reason(p, g, n)) &&
       props(n).every((v, i) => !f[i] || v?.split(" / ").includes(f[i])),
   );
   const cards = result
@@ -117,34 +186,29 @@ export function equipment(d, r, p, s, ui) {
             "<h2>" +
             h(n) +
             "</h2>" +
-            h(desc),
+            mark(desc),
           why,
         ) +
-        (x.effect ? details(x.effect.split(" · ")[0], h(x.effect)) : "") +
+        (x.effect
+          ? details(
+              x.effect.split(" · ")[0],
+              '<div class="rule-copy"><p>' +
+                mark(x.effect.split(" · ")[1] || x.effect) +
+                "</p></div>",
+            )
+          : "") +
         "</article>"
       );
     })
     .join("");
-  const compare = `<table><thead><tr><th>Level 1</th><th>Sheet</th><th>Preview</th></tr></thead><tbody>${Object.keys(
-    now,
-  )
-    .map(
-      (k) =>
-        `<tr><td>${k}</td><td>${h(old[k])}</td><td class="${old[k] !== now[k] ? "change" : ""}">${h(now[k])}</td></tr>`,
-    )
-    .join("")}</tbody></table>`;
-  const effects = p.gear
-    .map((n, i) => pools[i][n]?.effect)
-    .filter(Boolean)
-    .map(h)
-    .join("<br>");
   return `<div class="tabs">${labels.map((n, i) => btn("group", n + " · " + (p.gear[i] || "—"), i, 'aria-pressed="' + (i === g) + '"')).join("")}</div>
  <input type="search" aria-label="Search by name" placeholder="Search by name" value="${h(f.q)}" data-filter="q">
- <div class="filters">${filters}</div><div class="row"><label><input type="checkbox" data-filter="only" ${f.only ? "checked" : ""}>Compatible only</label><small>${result.length} of ${names.length}</small>${btn("clear", "Reset filters")}</div>
+ <div class="filters">${filters}</div><div class="row"><label><input type="checkbox" data-filter="only" ${onlyCompatible ? "checked" : ""}>Compatible only</label><small>${result.length} of ${names.length}</small>${btn("clear", "Reset filters")}</div>
  ${!handsFree(p) ? '<p class="warn">No secondary weapon while using ' + h(p.gear[0]) + ". Change your primary to free a hand.</p>" : ""}
  ${g === 1 && p.job === "Warrior" && weapons[p.gear[0]]?.hands === 2 ? choice("equipment", "", p.gear[1], "No secondary weapon") : ""}<div class="gear">${cards || "<p>No matching equipment. Clear filters or change your primary.</p>"}</div>
- ${btn("restore", "Restore recommended gear")}<h3>Equipment preview</h3>${compare}<p>${effects}</p>
+ ${btn("restore", "Restore recommended gear")}
  <h3>Starting inventory</h3><p>Torch · 50 ft rope · Basic supplies · A handful of gold${p.community === "Wanderborne" ? " · Nomadic Pack" : ""}</p>
- <div class="pair">${["Health", "Stamina"].map((n, i) => choice("potion", n, p.potion, "Minor " + n + " Potion<p>Clear 1d4" + (p.sub === "Hedge" ? "+1" : "") + " " + (i ? "Stress" : "Hit Points") + "</p>")).join("")}</div>
- <h3>Class item</h3><div class="pair">${c.items.map((x) => choice("item", x, p.item, h(x))).join("")}</div><p>Story item · No automatic stat change.</p>${extra(p, 5)}`;
+ <div class="pair">${["Health", "Stamina"].map((n, i) => choice("potion", n, p.potion, '<b class="potion">Minor ' + n + " Potion</b><p>Clear <strong>1d4" + (p.sub === "Hedge" ? "+1" : "") + "</strong> " + (i ? "Stress" : "Hit Points") + "</p>")).join("")}</div>
+ <h3>Class item</h3><div class="pair">${c.items.map((x) => choice("item", x, p.item, h(x))).join("")}</div><p>Story item · No automatic stat change.</p>${extra(p, 5)}
+ ${equipmentPreview(old, now, ui.previewOpen)}`;
 }
